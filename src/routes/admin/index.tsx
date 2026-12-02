@@ -285,7 +285,7 @@ function AdminPage() {
                   <tr className="border-b text-xs uppercase text-muted-foreground">
                     <th className="p-3">Order</th>
                     <th className="p-3">Customer</th>
-                    <th className="p-3">Items / total</th>
+                    <th className="p-3">Product / total</th>
                     <th className="p-3">Payment</th>
                     <th className="p-3">Placed</th>
                     <th className="p-3">Status</th>
@@ -311,6 +311,12 @@ function AdminPage() {
                         </span>
                       </td>
                       <td className="p-3">
+                        {order.productName && (
+                          <>
+                            <strong>{order.productName}</strong>
+                            <br />
+                          </>
+                        )}
                         {order.quantity} × {formatPKR(order.subtotal / order.quantity)}
                         <br />
                         <strong>{formatPKR(order.total)}</strong>

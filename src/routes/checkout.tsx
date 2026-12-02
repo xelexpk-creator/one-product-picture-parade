@@ -9,10 +9,18 @@ import {
 } from "../lib/api";
 
 export const Route = createFileRoute("/checkout")({
+  validateSearch: (search: Record<string, unknown>): { product?: string } => {
+    const product = typeof search["product"] === "string" ? search["product"].trim() : "";
+    return product ? { product: product.slice(0, 120) } : {};
+  },
   component: CheckoutPage,
 });
 
+const DEFAULT_PRODUCT_NAME = "Hair Dryer";
+
 function CheckoutPage() {
+  const { product } = Route.useSearch();
+  const productName = product ?? DEFAULT_PRODUCT_NAME;
   const [settings, setSettings] = useState<StoreSettings>();
   const [paymentOptions, setPaymentOptions] = useState<PaymentOptions>();
   const [fullName, setFullName] = useState("");
@@ -135,6 +143,7 @@ function CheckoutPage() {
     setError("");
     try {
       const order = await storeApi.createOrder({
+        productName,
         fullName,
         address,
         phone,
@@ -160,7 +169,7 @@ function CheckoutPage() {
           ← Back to XeleX
         </Link>
         <h1 className="mt-5 text-4xl font-extrabold">Complete your order</h1>
-        <p className="mt-2 text-muted-foreground">5-in-1 Hair Dryer &amp; Multi-Styler</p>
+        <p className="mt-2 text-muted-foreground">{productName}</p>
 
         <form
           onSubmit={submitOrder}
