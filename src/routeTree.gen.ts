@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CheckoutRouteImport } from './routes/checkout'
+import { Route as HairDryerRouteImport } from './routes/hair-dryer'
 import { Route as TrackRouteImport } from './routes/track'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 
@@ -22,6 +23,11 @@ const IndexRoute = IndexRouteImport.update({
 const CheckoutRoute = CheckoutRouteImport.update({
   id: '/checkout',
   path: '/checkout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HairDryerRoute = HairDryerRouteImport.update({
+  id: '/hair-dryer',
+  path: '/hair-dryer',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TrackRoute = TrackRouteImport.update({
@@ -38,12 +44,14 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/checkout': typeof CheckoutRoute
+  '/hair-dryer': typeof HairDryerRoute
   '/track': typeof TrackRoute
   '/admin/': typeof AdminIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/checkout': typeof CheckoutRoute
+  '/hair-dryer': typeof HairDryerRoute
   '/track': typeof TrackRoute
   '/admin': typeof AdminIndexRoute
 }
@@ -51,20 +59,22 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/checkout': typeof CheckoutRoute
+  '/hair-dryer': typeof HairDryerRoute
   '/track': typeof TrackRoute
   '/admin/': typeof AdminIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/checkout' | '/track' | '/admin/'
+  fullPaths: '/' | '/checkout' | '/hair-dryer' | '/track' | '/admin/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/checkout' | '/track' | '/admin'
-  id: '__root__' | '/' | '/checkout' | '/track' | '/admin/'
+  to: '/' | '/checkout' | '/hair-dryer' | '/track' | '/admin'
+  id: '__root__' | '/' | '/checkout' | '/hair-dryer' | '/track' | '/admin/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CheckoutRoute: typeof CheckoutRoute
+  HairDryerRoute: typeof HairDryerRoute
   TrackRoute: typeof TrackRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
@@ -83,6 +93,13 @@ declare module '@tanstack/react-router' {
       path: '/checkout'
       fullPath: '/checkout'
       preLoaderRoute: typeof CheckoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/hair-dryer': {
+      id: '/hair-dryer'
+      path: '/hair-dryer'
+      fullPath: '/hair-dryer'
+      preLoaderRoute: typeof HairDryerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/track': {
@@ -105,6 +122,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CheckoutRoute: CheckoutRoute,
+  HairDryerRoute: HairDryerRoute,
   TrackRoute: TrackRoute,
   AdminIndexRoute: AdminIndexRoute,
 }

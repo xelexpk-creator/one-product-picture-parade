@@ -66,6 +66,7 @@ export interface OrderSummary {
 
 export interface AdminOrder extends OrderSummary {
   _id: string;
+  productName?: string;
   customer: {
     fullName: string;
     address: string;
@@ -195,6 +196,7 @@ export const storeApi = {
     };
   },
   createOrder: async (body: {
+    productName: string;
     fullName: string;
     address: string;
     phone: string;
