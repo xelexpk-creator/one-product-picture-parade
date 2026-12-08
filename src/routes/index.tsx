@@ -27,7 +27,7 @@ function ProductsPage() {
     <div className="min-h-screen bg-paper text-ink">
       <div className="border-b border-line bg-sand">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-center gap-x-5 gap-y-1 px-6 py-2 text-[10px] font-medium uppercase tracking-[0.16em] text-ink/60 sm:text-[11px]">
-          <span>Cash on delivery in Karachi</span>
+          <span>Cash on delivery across Pakistan</span>
           <span className="h-1 w-1 rounded-full bg-clay" aria-hidden="true" />
           <span>Delivery across Pakistan</span>
         </div>
@@ -118,7 +118,7 @@ function ProductsPage() {
                 Not sure which one?
               </h2>
               <p className="mt-2 max-w-md text-sm leading-relaxed text-ink/60">
-                Order with cash on delivery in Karachi, or pay online anywhere in Pakistan.
+                Order with cash on delivery anywhere in Pakistan, or pay online at checkout.
               </p>
             </div>
             <Link

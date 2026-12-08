@@ -5,9 +5,9 @@ import {
   formatPKR,
   storeApi,
   type AdminOrder,
+  type CouponInfo,
   type PaymentOptions,
   type PriceDetails,
-  type VoucherInfo,
 } from "../../lib/api";
 
 export const Route = createFileRoute("/admin/")({
@@ -31,15 +31,16 @@ function AdminPage() {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [orderTotal, setOrderTotal] = useState(0);
   const [orderPage, setOrderPage] = useState(1);
-  const [vouchers, setVouchers] = useState<VoucherInfo[]>([]);
+  const [coupons, setCoupons] = useState<CouponInfo[]>([]);
   const [price, setPrice] = useState<PriceDetails>();
   const [deliveryCharge, setDeliveryCharge] = useState(0);
   const [paymentOptions, setPaymentOptions] = useState<PaymentOptions>();
-  const [voucherCode, setVoucherCode] = useState("");
-  const [voucherType, setVoucherType] = useState<"fixed" | "percentage">("fixed");
-  const [voucherAmount, setVoucherAmount] = useState(500);
-  const [voucherMaxUses, setVoucherMaxUses] = useState(100);
-  const [voucherMinimum, setVoucherMinimum] = useState(0);
+  const [couponCode, setCouponCode] = useState("");
+  const [couponType, setCouponType] = useState<"FIXED" | "PERCENTAGE">("FIXED");
+  const [couponValue, setCouponValue] = useState(500);
+  const [couponUsageLimit, setCouponUsageLimit] = useState(100);
+  const [couponMinimum, setCouponMinimum] = useState(0);
+  const [couponMaxDiscount, setCouponMaxDiscount] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -47,9 +48,9 @@ function AdminPage() {
   async function loadDashboard(adminToken: string, pageNumber = 1) {
     setError("");
     try {
-      const [orderResult, voucherResult, priceResult, deliveryResult, methods] = await Promise.all([
+      const [orderResult, couponResult, priceResult, deliveryResult, methods] = await Promise.all([
         adminApi.getOrders(adminToken, pageNumber),
-        adminApi.getVouchers(adminToken),
+        adminApi.getCoupons(adminToken),
         storeApi.getPrice(),
         storeApi.getDelivery(),
         storeApi.getPaymentOptions(),
@@ -57,7 +58,7 @@ function AdminPage() {
       setOrders(orderResult.items);
       setOrderTotal(orderResult.total);
       setOrderPage(pageNumber);
-      setVouchers(voucherResult.items);
+      setCoupons(couponResult.items);
       setPrice(priceResult);
       setDeliveryCharge(deliveryResult.deliveryCharge);
       setPaymentOptions(methods);
@@ -114,25 +115,32 @@ function AdminPage() {
     }
   }
 
-  async function createVoucher(event: FormEvent<HTMLFormElement>) {
+  async function createCoupon(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!token) return;
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      await adminApi.createVoucher(token, {
-        code: voucherCode,
-        type: voucherType,
-        amount: voucherAmount,
-        maxUses: voucherMaxUses,
-        minimumOrderAmount: voucherMinimum,
+      const maxDiscount = couponMaxDiscount.trim() === "" ? null : Number(couponMaxDiscount);
+      if (maxDiscount !== null && (!Number.isInteger(maxDiscount) || maxDiscount < 0)) {
+        setError("Maximum discount must be a non-negative whole number.");
+        return;
+      }
+      await adminApi.createCoupon(token, {
+        code: couponCode,
+        discountType: couponType,
+        discountValue: couponValue,
+        minOrderAmount: couponMinimum,
+        maxDiscount,
+        usageLimit: couponUsageLimit,
       });
-      setVoucherCode("");
-      setMessage("Voucher created.");
+      setCouponCode("");
+      setCouponMaxDiscount("");
+      setMessage("Coupon created.");
       await loadDashboard(token, orderPage);
-    } catch (voucherError) {
-      setError(voucherError instanceof Error ? voucherError.message : "Could not create voucher.");
+    } catch (couponError) {
+      setError(couponError instanceof Error ? couponError.message : "Could not create coupon.");
     } finally {
       setBusy(false);
     }
@@ -179,14 +187,25 @@ function AdminPage() {
     }
   }
 
-  async function toggleVoucher(voucher: VoucherInfo) {
+  async function toggleCoupon(coupon: CouponInfo) {
     if (!token) return;
     setError("");
     try {
-      await adminApi.updateVoucher(token, voucher._id, { active: !voucher.active });
+      await adminApi.updateCoupon(token, coupon._id, {
+        code: coupon.code,
+        discountType: coupon.discountType,
+        discountValue: coupon.discountValue,
+        minOrderAmount: coupon.minOrderAmount,
+        maxDiscount: coupon.maxDiscount,
+        usageLimit: coupon.usageLimit,
+        usedCount: coupon.usedCount,
+        startDate: coupon.startDate,
+        expiryDate: coupon.expiryDate,
+        isActive: !coupon.isActive,
+      });
       await loadDashboard(token, orderPage);
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Could not update voucher.");
+      setError(saveError instanceof Error ? saveError.message : "Could not update coupon.");
     }
   }
 
@@ -292,93 +311,101 @@ function AdminPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {orders.map((order) => (
-                    <tr key={order._id} className="border-b align-top">
-                      <td className="p-3 font-mono font-bold">{order.orderNumber}</td>
-                      <td className="max-w-64 p-3">
-                        <strong>{order.customer.fullName}</strong>
-                        <br />
-                        {order.customer.phone}
-                        {order.customer.alternatePhone && (
-                          <>
-                            <br />
-                            Alt: {order.customer.alternatePhone}
-                          </>
-                        )}
-                        <br />
-                        <span className="text-xs text-muted-foreground">
-                          {order.customer.address}
-                        </span>
-                      </td>
-                      <td className="p-3">
-                        {order.productName && (
-                          <>
-                            <strong>{order.productName}</strong>
-                            <br />
-                          </>
-                        )}
-                        {order.quantity} × {formatPKR(order.subtotal / order.quantity)}
-                        <br />
-                        <strong>{formatPKR(order.total)}</strong>
-                        {order.voucherCode && (
-                          <>
-                            <br />
-                            <span className="text-xs text-green-700">
-                              {order.voucherCode}: −{formatPKR(order.voucherDiscount)}
-                            </span>
-                          </>
-                        )}
-                      </td>
-                      <td className="p-3">
-                        {paymentMethodLabel(order.paymentMethod)}
-                        <br />
-                        <span className="text-xs text-muted-foreground">{order.paymentStatus}</span>
-                        {isOnlinePayment(order.paymentMethod) &&
-                          (order.paymentScreenshot ? (
-                            <a
-                              href={order.paymentScreenshot}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="mt-2 block w-fit"
-                              title="Open payment screenshot"
-                            >
-                              <img
-                                src={order.paymentScreenshot}
-                                alt={`Payment screenshot for ${order.orderNumber}`}
-                                className="h-20 w-20 rounded-lg border object-cover"
-                              />
-                              <span className="text-xs font-semibold text-primary underline">
-                                View screenshot
+                  {orders.map((order) => {
+                    const discountCode = order.couponCode || order.voucherCode;
+                    const discountAmount = order.couponDiscount ?? order.voucherDiscount ?? 0;
+                    return (
+                      <tr key={order._id} className="border-b align-top">
+                        <td className="p-3 font-mono font-bold">{order.orderNumber}</td>
+                        <td className="max-w-64 p-3">
+                          <strong>{order.customer.fullName}</strong>
+                          <br />
+                          {order.customer.phone}
+                          {order.customer.alternatePhone && (
+                            <>
+                              <br />
+                              Alt: {order.customer.alternatePhone}
+                            </>
+                          )}
+                          <br />
+                          <span className="text-xs text-muted-foreground">
+                            {order.customer.address}
+                          </span>
+                        </td>
+                        <td className="p-3">
+                          {order.productName && (
+                            <>
+                              <strong>{order.productName}</strong>
+                              <br />
+                            </>
+                          )}
+                          {order.quantity} × {formatPKR(order.subtotal / order.quantity)}
+                          <br />
+                          <strong>{formatPKR(order.total)}</strong>
+                          {discountCode && (
+                            <>
+                              <br />
+                              <span className="text-xs text-green-700">
+                                {discountCode}: −{formatPKR(discountAmount)}
                               </span>
-                            </a>
-                          ) : (
-                            <span className="mt-2 block text-xs text-muted-foreground">
-                              No screenshot
-                            </span>
-                          ))}
-                      </td>
-                      <td className="p-3 whitespace-nowrap">
-                        {new Date(order.createdAt).toLocaleString()}
-                      </td>
-                      <td className="p-3">
-                        <select
-                          aria-label={`Status for ${order.orderNumber}`}
-                          value={order.status}
-                          onChange={(event) => void saveOrderStatus(order._id, event.target.value)}
-                          className="rounded-lg border bg-background px-2 py-2 capitalize"
-                        >
-                          {(ORDER_STATUSES.includes(order.status)
-                            ? ORDER_STATUSES
-                            : [order.status, ...ORDER_STATUSES]
-                          ).map((status) => (
-                            <option key={status} value={status}>
-                              {status.replaceAll("_", " ")}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                    </tr>
-                  ))}
+                            </>
+                          )}
+                        </td>
+                        <td className="p-3">
+                          {paymentMethodLabel(order.paymentMethod)}
+                          <br />
+                          <span className="text-xs text-muted-foreground">
+                            {order.paymentStatus}
+                          </span>
+                          {isOnlinePayment(order.paymentMethod) &&
+                            (order.paymentScreenshot ? (
+                              <a
+                                href={order.paymentScreenshot}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="mt-2 block w-fit"
+                                title="Open payment screenshot"
+                              >
+                                <img
+                                  src={order.paymentScreenshot}
+                                  alt={`Payment screenshot for ${order.orderNumber}`}
+                                  className="h-20 w-20 rounded-lg border object-cover"
+                                />
+                                <span className="text-xs font-semibold text-primary underline">
+                                  View screenshot
+                                </span>
+                              </a>
+                            ) : (
+                              <span className="mt-2 block text-xs text-muted-foreground">
+                                No screenshot
+                              </span>
+                            ))}
+                        </td>
+                        <td className="p-3 whitespace-nowrap">
+                          {new Date(order.createdAt).toLocaleString()}
+                        </td>
+                        <td className="p-3">
+                          <select
+                            aria-label={`Status for ${order.orderNumber}`}
+                            value={order.status}
+                            onChange={(event) =>
+                              void saveOrderStatus(order._id, event.target.value)
+                            }
+                            className="rounded-lg border bg-background px-2 py-2 capitalize"
+                          >
+                            {(ORDER_STATUSES.includes(order.status)
+                              ? ORDER_STATUSES
+                              : [order.status, ...ORDER_STATUSES]
+                            ).map((status) => (
+                              <option key={status} value={status}>
+                                {status.replaceAll("_", " ")}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -410,38 +437,39 @@ function AdminPage() {
 
         <div className="mt-6 grid gap-6 lg:grid-cols-2">
           <section className="rounded-3xl border bg-card p-5 sm:p-7">
-            <h2 className="text-2xl font-bold">Discount vouchers</h2>
-            <form onSubmit={createVoucher} className="mt-5 grid gap-3 sm:grid-cols-2">
+            <h2 className="text-2xl font-bold">Discount coupons</h2>
+            <form onSubmit={createCoupon} className="mt-5 grid gap-3 sm:grid-cols-2">
               <label className="grid gap-1 text-sm font-semibold sm:col-span-2">
                 Code
                 <input
                   required
                   minLength={3}
-                  value={voucherCode}
-                  onChange={(event) => setVoucherCode(event.target.value.toUpperCase())}
+                  maxLength={32}
+                  value={couponCode}
+                  onChange={(event) => setCouponCode(event.target.value.toUpperCase())}
                   className="rounded-xl border bg-background px-3 py-2 font-normal"
                 />
               </label>
               <label className="grid gap-1 text-sm font-semibold">
                 Discount type
                 <select
-                  value={voucherType}
-                  onChange={(event) => setVoucherType(event.target.value as "fixed" | "percentage")}
+                  value={couponType}
+                  onChange={(event) => setCouponType(event.target.value as "FIXED" | "PERCENTAGE")}
                   className="rounded-xl border bg-background px-3 py-2 font-normal"
                 >
-                  <option value="fixed">Fixed PKR</option>
-                  <option value="percentage">Percent</option>
+                  <option value="FIXED">Fixed PKR</option>
+                  <option value="PERCENTAGE">Percent</option>
                 </select>
               </label>
               <label className="grid gap-1 text-sm font-semibold">
-                Amount
+                {couponType === "FIXED" ? "Amount (PKR)" : "Percent off"}
                 <input
                   required
                   type="number"
                   min={1}
-                  max={voucherType === "percentage" ? 100 : undefined}
-                  value={voucherAmount}
-                  onChange={(event) => setVoucherAmount(Number(event.target.value))}
+                  max={couponType === "PERCENTAGE" ? 100 : undefined}
+                  value={couponValue}
+                  onChange={(event) => setCouponValue(Number(event.target.value))}
                   className="rounded-xl border bg-background px-3 py-2 font-normal"
                 />
               </label>
@@ -451,8 +479,8 @@ function AdminPage() {
                   required
                   type="number"
                   min={1}
-                  value={voucherMaxUses}
-                  onChange={(event) => setVoucherMaxUses(Number(event.target.value))}
+                  value={couponUsageLimit}
+                  onChange={(event) => setCouponUsageLimit(Number(event.target.value))}
                   className="rounded-xl border bg-background px-3 py-2 font-normal"
                 />
               </label>
@@ -462,8 +490,21 @@ function AdminPage() {
                   required
                   type="number"
                   min={0}
-                  value={voucherMinimum}
-                  onChange={(event) => setVoucherMinimum(Number(event.target.value))}
+                  value={couponMinimum}
+                  onChange={(event) => setCouponMinimum(Number(event.target.value))}
+                  className="rounded-xl border bg-background px-3 py-2 font-normal"
+                />
+              </label>
+              <label className="grid gap-1 text-sm font-semibold sm:col-span-2">
+                Maximum discount (PKR){" "}
+                <span className="font-normal text-muted-foreground">
+                  (optional — leave blank for no cap)
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  value={couponMaxDiscount}
+                  onChange={(event) => setCouponMaxDiscount(event.target.value)}
                   className="rounded-xl border bg-background px-3 py-2 font-normal"
                 />
               </label>
@@ -471,29 +512,37 @@ function AdminPage() {
                 disabled={busy}
                 className="rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground sm:col-span-2 disabled:opacity-60"
               >
-                Create voucher
+                Create coupon
               </button>
             </form>
             <div className="mt-6 divide-y">
-              {vouchers.map((voucher) => (
+              {coupons.map((coupon) => (
                 <div
-                  key={voucher._id}
+                  key={coupon._id}
                   className="flex items-center justify-between gap-3 py-3 text-sm"
                 >
                   <div>
-                    <strong>{voucher.code}</strong> ·{" "}
-                    {voucher.type === "fixed" ? formatPKR(voucher.amount) : `${voucher.amount}%`} ·{" "}
-                    {voucher.usedCount}/{voucher.maxUses} uses
+                    <strong>{coupon.code}</strong> ·{" "}
+                    {coupon.discountType === "FIXED"
+                      ? formatPKR(coupon.discountValue)
+                      : `${coupon.discountValue}%`}{" "}
+                    · {coupon.usedCount}/{coupon.usageLimit} uses
                     <br />
                     <span className="text-xs text-muted-foreground">
-                      {voucher.active ? "Active" : "Inactive"}
+                      {coupon.isActive ? "Active" : "Inactive"}
+                      {coupon.minOrderAmount > 0
+                        ? ` · min order ${formatPKR(coupon.minOrderAmount)}`
+                        : ""}
+                      {coupon.maxDiscount != null
+                        ? ` · capped at ${formatPKR(coupon.maxDiscount)}`
+                        : ""}
                     </span>
                   </div>
                   <button
-                    onClick={() => void toggleVoucher(voucher)}
+                    onClick={() => void toggleCoupon(coupon)}
                     className="rounded-lg border px-3 py-2 text-xs font-bold"
                   >
-                    {voucher.active ? "Deactivate" : "Activate"}
+                    {coupon.isActive ? "Deactivate" : "Activate"}
                   </button>
                 </div>
               ))}
