@@ -2,6 +2,9 @@ const API_BASE_URL = (import.meta.env["VITE_API_BASE_URL"] ?? "http://localhost:
   /\/$/,
   "",
 );
+// The coupon module lives on the non-legacy prefix (/api), while older
+// endpoints are served under /api/v1.
+const COUPON_BASE_URL = API_BASE_URL.replace(/\/v1$/, "");
 function getCandidateUrls(path: string, baseUrl = API_BASE_URL, includeLegacyUrl = true): string[] {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const candidates = [baseUrl + normalizedPath];
@@ -38,10 +41,10 @@ export interface PriceQuote {
   unitPrice: number;
   quantity: number;
   subtotal: number;
-  voucherDiscount: number;
+  couponDiscount: number;
   deliveryCharge: number;
   total: number;
-  voucherCode?: string;
+  couponCode?: string;
   remainingUses?: number;
 }
 
@@ -75,24 +78,41 @@ export interface AdminOrder extends OrderSummary {
   };
   quantity: number;
   subtotal: number;
-  voucherCode: string;
-  voucherDiscount: number;
+  couponCode?: string;
+  couponDiscount?: number;
+  voucherCode?: string;
+  voucherDiscount?: number;
   deliveryCharge: number;
   total: number;
   paymentMethod: "COD" | "ONLINE" | "CARD" | "cod" | "online" | "stripe";
   paymentScreenshot?: string;
 }
 
-export interface VoucherInfo {
+export interface CouponInfo {
   _id: string;
   code: string;
-  type: "fixed" | "percentage";
-  amount: number;
-  maxUses: number;
+  discountType: "FIXED" | "PERCENTAGE";
+  discountValue: number;
+  minOrderAmount: number;
+  maxDiscount: number | null;
+  usageLimit: number;
   usedCount: number;
-  minimumOrderAmount: number;
-  active: boolean;
-  expiresAt: string | null;
+  startDate: string | null;
+  expiryDate: string | null;
+  isActive: boolean;
+}
+
+export interface CouponInput {
+  code: string;
+  discountType: "FIXED" | "PERCENTAGE";
+  discountValue: number;
+  minOrderAmount: number;
+  maxDiscount: number | null;
+  usageLimit: number;
+  usedCount?: number;
+  startDate?: string | null;
+  expiryDate?: string | null;
+  isActive?: boolean;
 }
 
 async function request<T>(
@@ -171,7 +191,7 @@ export const storeApi = {
         body: JSON.stringify({ code, orderAmount }),
       },
       undefined,
-      API_BASE_URL.replace(/\/v1$/, ""),
+      COUPON_BASE_URL,
       false,
     );
 
@@ -202,11 +222,11 @@ export const storeApi = {
     phone: string;
     alternatePhone?: string;
     quantity: number;
-    voucherCode?: string;
+    couponCode?: string;
     paymentMethod: "cod" | "online";
     paymentScreenshot?: string;
   }) => {
-    const { voucherCode, paymentScreenshot, ...orderBody } = body;
+    const { couponCode, paymentScreenshot, ...orderBody } = body;
     const response = await request<{
       success?: boolean;
       data?: {
@@ -217,26 +237,32 @@ export const storeApi = {
         total?: number;
       };
       message?: string;
-    }>("/orders", {
-      method: "POST",
-      body: JSON.stringify({
-        ...orderBody,
-        customer: {
-          fullName: body.fullName,
-          phone: body.phone,
-          ...(body.alternatePhone ? { alternatePhone: body.alternatePhone } : {}),
-        },
-        paymentMethod: body.paymentMethod === "online" ? "ONLINE" : "COD",
-        paymentScreenshot,
-        shippingAddress: {
-          address: body.address,
-          city: "Karachi",
-          province: "Sindh",
-          country: "Pakistan",
-        },
-        couponCode: voucherCode,
-      }),
-    });
+    }>(
+      "/orders",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          ...orderBody,
+          customer: {
+            fullName: body.fullName,
+            phone: body.phone,
+            ...(body.alternatePhone ? { alternatePhone: body.alternatePhone } : {}),
+          },
+          paymentMethod: body.paymentMethod === "online" ? "ONLINE" : "COD",
+          paymentScreenshot,
+          shippingAddress: {
+            address: body.address,
+            city: "Karachi",
+            province: "Sindh",
+            country: "Pakistan",
+          },
+          couponCode,
+        }),
+      },
+      undefined,
+      COUPON_BASE_URL,
+      false,
+    );
 
     if (
       typeof response === "object" &&
@@ -305,23 +331,23 @@ export const adminApi = {
       { method: "PATCH", body: JSON.stringify({ status }) },
       token,
     ),
-  getVouchers: (token: string) => request<{ items: VoucherInfo[] }>("/admin/vouchers", {}, token),
-  createVoucher: (
-    token: string,
-    body: {
-      code: string;
-      type: "fixed" | "percentage";
-      amount: number;
-      maxUses: number;
-      minimumOrderAmount: number;
-    },
-  ) =>
-    request<VoucherInfo>("/admin/vouchers", { method: "POST", body: JSON.stringify(body) }, token),
-  updateVoucher: (token: string, id: string, body: { active: boolean }) =>
-    request<VoucherInfo>(
-      `/admin/vouchers/${encodeURIComponent(id)}`,
-      { method: "PATCH", body: JSON.stringify(body) },
+  getCoupons: (token: string) =>
+    request<{ items: CouponInfo[] }>("/admin/coupons", {}, token, COUPON_BASE_URL, false),
+  createCoupon: (token: string, body: CouponInput) =>
+    request<CouponInfo>(
+      "/admin/coupons",
+      { method: "POST", body: JSON.stringify(body) },
       token,
+      COUPON_BASE_URL,
+      false,
+    ),
+  updateCoupon: (token: string, id: string, body: CouponInput) =>
+    request<CouponInfo>(
+      `/admin/coupons/${encodeURIComponent(id)}`,
+      { method: "PUT", body: JSON.stringify(body) },
+      token,
+      COUPON_BASE_URL,
+      false,
     ),
   updatePrice: (token: string, body: { originalPrice: number; sellingPrice: number }) =>
     request<PriceDetails>(

@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import {
   formatPKR,
   storeApi,
@@ -9,9 +10,15 @@ import {
 } from "../lib/api";
 
 export const Route = createFileRoute("/checkout")({
-  validateSearch: (search: Record<string, unknown>): { product?: string } => {
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { product?: string; returnTo?: "/hair-dryer" } => {
     const product = typeof search["product"] === "string" ? search["product"].trim() : "";
-    return product ? { product: product.slice(0, 120) } : {};
+    const returnTo = search["returnTo"] === "/hair-dryer" ? "/hair-dryer" : undefined;
+    return {
+      ...(product ? { product: product.slice(0, 120) } : {}),
+      ...(returnTo ? { returnTo } : {}),
+    };
   },
   component: CheckoutPage,
 });
@@ -19,7 +26,7 @@ export const Route = createFileRoute("/checkout")({
 const DEFAULT_PRODUCT_NAME = "Hair Dryer";
 
 function CheckoutPage() {
-  const { product } = Route.useSearch();
+  const { product, returnTo } = Route.useSearch();
   const productName = product ?? DEFAULT_PRODUCT_NAME;
   const [settings, setSettings] = useState<StoreSettings>();
   const [paymentOptions, setPaymentOptions] = useState<PaymentOptions>();
@@ -28,7 +35,7 @@ function CheckoutPage() {
   const [phone, setPhone] = useState("");
   const [alternatePhone, setAlternatePhone] = useState("");
   const [quantity, setQuantity] = useState(1);
-  const [voucherCode, setVoucherCode] = useState("");
+  const [couponCode, setCouponCode] = useState("");
   const [quote, setQuote] = useState<PriceQuote>();
   const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<"cod" | "online">("cod");
@@ -70,16 +77,16 @@ function CheckoutPage() {
       unitPrice: settings.sellingPrice,
       quantity,
       subtotal,
-      voucherDiscount: 0,
+      couponDiscount: 0,
       deliveryCharge,
       total: subtotal + deliveryCharge,
     };
   }, [quantity, quote, settings]);
 
-  async function applyVoucher() {
+  async function applyCoupon() {
     setError("");
     setQuote(undefined);
-    if (!voucherCode.trim()) return;
+    if (!couponCode.trim()) return;
     if (!settings) {
       setError("Store settings are still loading. Please try again.");
       return;
@@ -88,19 +95,19 @@ function CheckoutPage() {
     setApplyingCoupon(true);
     try {
       const subtotal = settings.sellingPrice * quantity;
-      const result = await storeApi.validateCoupon(voucherCode.trim(), subtotal);
+      const result = await storeApi.validateCoupon(couponCode.trim(), subtotal);
       const deliveryCharge = subtotal >= settings.freeShippingAbove ? 0 : settings.shippingCharges;
       setQuote({
         unitPrice: settings.sellingPrice,
         quantity,
         subtotal,
-        voucherDiscount: result.discountAmount,
+        couponDiscount: result.discountAmount,
         deliveryCharge,
         total: result.finalAmount + deliveryCharge,
-        voucherCode: result.code,
+        couponCode: result.code,
       });
     } catch (quoteError) {
-      setError(quoteError instanceof Error ? quoteError.message : "Could not apply voucher.");
+      setError(quoteError instanceof Error ? quoteError.message : "Could not apply coupon.");
     } finally {
       setApplyingCoupon(false);
     }
@@ -149,7 +156,7 @@ function CheckoutPage() {
         phone,
         ...(alternatePhone.trim() ? { alternatePhone } : {}),
         quantity,
-        ...(quote?.voucherCode ? { voucherCode: quote.voucherCode } : {}),
+        ...(quote?.couponCode ? { couponCode: quote.couponCode } : {}),
         paymentMethod,
         ...(paymentScreenshot ? { paymentScreenshot } : {}),
       });
@@ -163,9 +170,9 @@ function CheckoutPage() {
   const enabledMethods = paymentOptions?.methods.filter((method) => method.enabled) ?? [];
 
   return (
-    <main className="min-h-screen bg-background px-4 py-10 text-foreground sm:px-6">
-      <div className="mx-auto max-w-3xl">
-        <Link to="/" className="text-sm font-bold text-primary hover:underline">
+    <main className="min-h-screen overflow-x-hidden bg-background px-2 py-6 text-foreground sm:px-6 sm:py-10">
+      <div className="mx-auto w-full max-w-3xl">
+        <Link to={returnTo ?? "/"} className="text-sm font-bold text-primary hover:underline">
           ← Back to XeleX
         </Link>
         <h1 className="mt-5 text-4xl font-extrabold">Complete your order</h1>
@@ -173,7 +180,7 @@ function CheckoutPage() {
 
         <form
           onSubmit={submitOrder}
-          className="mt-8 grid gap-8 rounded-3xl border bg-card p-6 shadow-sm sm:p-8"
+          className="mt-8 grid min-w-0 gap-8 rounded-2xl border bg-card p-3 shadow-sm sm:rounded-3xl sm:p-8"
         >
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-2 text-sm font-semibold sm:col-span-2">
@@ -206,7 +213,12 @@ function CheckoutPage() {
                 required
                 type="tel"
                 value={phone}
-                onChange={(event) => setPhone(event.target.value)}
+                inputMode="numeric"
+                minLength={11}
+                maxLength={11}
+                pattern="[0-9]{11}"
+                title="Enter exactly 11 digits."
+                onChange={(event) => setPhone(event.target.value.replace(/\D/g, "").slice(0, 11))}
                 className="rounded-xl border bg-background px-4 py-3 font-normal"
                 autoComplete="tel"
               />
@@ -216,47 +228,76 @@ function CheckoutPage() {
               <input
                 type="tel"
                 value={alternatePhone}
-                onChange={(event) => setAlternatePhone(event.target.value)}
+                inputMode="numeric"
+                minLength={11}
+                maxLength={11}
+                pattern="[0-9]{11}"
+                title="Enter exactly 11 digits."
+                onChange={(event) =>
+                  setAlternatePhone(event.target.value.replace(/\D/g, "").slice(0, 11))
+                }
                 className="rounded-xl border bg-background px-4 py-3 font-normal"
               />
             </label>
-            <label className="grid gap-2 text-sm font-semibold">
-              Quantity
-              <input
-                required
-                type="number"
-                min={1}
-                max={20}
-                value={quantity}
-                disabled={applyingCoupon}
-                onChange={(event) => {
-                  setQuantity(Number(event.target.value));
-                  setQuote(undefined);
-                }}
-                className="rounded-xl border bg-background px-4 py-3 font-normal"
-              />
-            </label>
+            <div className="grid content-start gap-2">
+              <span className="text-sm font-semibold" id="quantity-label">
+                Quantity
+              </span>
+              <div
+                className="flex h-12 items-center justify-between rounded-xl border bg-background px-2"
+                role="group"
+                aria-labelledby="quantity-label"
+              >
+                <button
+                  type="button"
+                  aria-label="Decrease quantity"
+                  disabled={quantity <= 1 || applyingCoupon}
+                  onClick={() => {
+                    setQuantity((current) => Math.max(1, current - 1));
+                    setQuote(undefined);
+                  }}
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-primary transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChevronDown className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <span className="min-w-8 text-center text-base font-bold" aria-live="polite">
+                  {quantity}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Increase quantity"
+                  disabled={quantity >= 20 || applyingCoupon}
+                  onClick={() => {
+                    setQuantity((current) => Math.min(20, current + 1));
+                    setQuote(undefined);
+                  }}
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-primary transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChevronUp className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
             <div className="grid content-end gap-2">
-              <label htmlFor="voucher" className="text-sm font-semibold">
+              <label htmlFor="coupon" className="text-sm font-semibold">
                 Discount code
               </label>
               <div className="flex gap-2">
                 <input
-                  id="voucher"
-                  value={voucherCode}
+                  id="coupon"
+                  value={couponCode}
                   disabled={applyingCoupon}
                   onChange={(event) => {
-                    setVoucherCode(event.target.value);
+                    setCouponCode(event.target.value);
                     setQuote(undefined);
                     setError("");
                   }}
-                  className="min-w-0 flex-1 rounded-xl border bg-background px-4 py-3 font-normal"
+                  className="min-w-0 flex-1 rounded-xl border bg-background px-3 py-3 font-normal sm:px-4"
                 />
                 <button
                   type="button"
-                  onClick={applyVoucher}
+                  onClick={applyCoupon}
                   disabled={applyingCoupon || !settings}
-                  className="rounded-xl border px-4 py-3 text-sm font-bold hover:bg-secondary"
+                  className="shrink-0 rounded-xl border px-3 py-3 text-sm font-bold hover:bg-secondary sm:px-4"
                 >
                   {applyingCoupon ? "Checking…" : "Apply"}
                 </button>
@@ -269,10 +310,10 @@ function CheckoutPage() {
               <span>Price × {quantity}</span>
               <span>{currentPrice ? formatPKR(currentPrice.subtotal) : "Loading…"}</span>
             </div>
-            {currentPrice && currentPrice.voucherDiscount > 0 && (
+            {currentPrice && currentPrice.couponDiscount > 0 && (
               <div className="flex justify-between text-green-700">
-                <span>Voucher {quote?.voucherCode}</span>
-                <span>−{formatPKR(currentPrice.voucherDiscount)}</span>
+                <span>Coupon {quote?.couponCode}</span>
+                <span>−{formatPKR(currentPrice.couponDiscount)}</span>
               </div>
             )}
             <div className="flex justify-between">
@@ -324,11 +365,11 @@ function CheckoutPage() {
                 Transfer your payment to the account below. Your order will be confirmed once we
                 verify the payment.
               </p>
-              <div className="mt-3 grid gap-1.5 rounded-xl bg-background p-4 text-sm font-semibold sm:text-base">
-                <p>Account Name: Meezan Bank</p>
-                <p>Account Title: Shaikh Abdul Rafay</p>
-                <p>IBAN: PK02MEZN0000300112549949</p>
-                <p>A/C Number: 00300112549949</p>
+              <div className="mt-3 grid min-w-0 gap-1.5 break-words rounded-xl bg-background p-3 text-sm font-semibold sm:p-4 sm:text-base">
+                <p className="break-words">Account Name: Meezan Bank</p>
+                <p className="break-words">Account Title: Shaikh Abdul Rafay</p>
+                <p className="break-all">IBAN: PK02MEZN0000300112549949</p>
+                <p className="break-all">A/C Number: 00300112549949</p>
               </div>
               <label className="mt-4 grid gap-2 text-sm font-semibold">
                 Payment screenshot <span className="text-destructive">*</span>
@@ -337,7 +378,7 @@ function CheckoutPage() {
                   accept="image/png,image/jpeg,image/webp,image/gif"
                   required
                   onChange={handleScreenshotChange}
-                  className="rounded-xl border bg-background px-4 py-3 font-normal file:mr-3 file:font-semibold"
+                  className="w-full max-w-full rounded-xl border bg-background px-2 py-3 font-normal file:max-w-[55%] file:mr-2 file:truncate file:font-semibold sm:px-4"
                 />
                 <span className="text-xs font-normal text-muted-foreground">
                   {screenshotLoading
